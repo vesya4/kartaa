@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Революционная волна 1848 года — Интерактивная карта</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Roboto:wght@300;400&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #0d0d0d;
+            --text-color: #d4d4d4;
+            --accent-red: #c62828;
+            --accent-glow: #ff5252;
+            --panel-bg: #151515;
+            --font-heading: 'Playfair Display', serif;
+            --font-body: 'Roboto', sans-serif;
+            --font-mono: 'Courier Prime', monospace;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-body);
+            overflow: hidden;
+        }
+
+        /* Контейнер для карты, который будет масштабироваться */
+        #map-container {
+            position: absolute;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            overflow: hidden;
+            z-index: 1;
+        }
+
+        /* Сама картинка карты */
+        #map-image {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 100%;
+            height: 100%;
+            object-fit: cover; /* Заполняет весь экран без искажений */
+            transform: translate(-50%, -50%) scale(1);
+            transition: transform 1.2s cubic-bezier(0.25, 0.8, 0.25, 1), transform-origin 1.2s;
+            transform-origin: center center;
+            pointer-events: none;
+        }
+
+        /* Затемняющий оверлей и текстура поверх карты */
+        .map-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            background: radial-gradient(circle, transparent 40%, rgba(0,0,0,0.8) 100%);
+            z-index: 2;
+        }
+        .map-texture {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            pointer-events: none;
+            background-image: url('https://www.transparenttextures.com/patterns/stardust.png');
+            opacity: 0.15;
+            z-index: 3;
+            mix-blend-mode: overlay;
+        }
+
+        /* Заголовок слева */
+        .main-title {
+            position: absolute;
+            top: 40px;
+            left: 40px;
+            z-index: 1000;
+            pointer-events: none;
+            text-shadow: 2px 2px 15px rgba(0,0,0,0.9);
+        }
+        .main-title h1 {
+            font-family: var(--font-heading);
+            font-size: 3.5rem;
+            line-height: 1.1;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: #fff;
+            text-transform: uppercase;
+        }
+        .main-title h1 span { color: var(--accent-red); }
+        .main-title p {
+            font-family: var(--font-heading);
+            font-style: italic;
+            color: #999;
+            font-size: 1.3rem;
+            margin-top: 15px;
+            border-left: 2px solid var(--accent-red);
+            padding-left: 15px;
+        }
+
+        /* Кастомные маркеры */
+        .city-marker {
+            position: absolute;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transform: translate(-50%, -50%);
+        }
+        
+        .marker-dot {
+            width: 12px;
+            height: 12px;
+            background-color: var(--accent-red);
+            border: 2px solid #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 15px var(--accent-glow);
+            position: relative;
+            transition: transform 0.2s;
+        }
+        
+        .city-marker:hover .marker-dot {
+            transform: scale(1.4);
+            background-color: #fff;
+            box-shadow: 0 0 25px var(--accent-red);
+        }
+        
+        .marker-dot::after {
+            content: '';
+            position: absolute;
+            top: -6px; left: -6px; right: -6px; bottom: -6px;
+            border: 2px solid var(--accent-glow);
+            border-radius: 50%;
+            animation: pulse 2.5s infinite ease-out;
+        }
+        @keyframes pulse {
+            0% { transform: scale(0.6); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+
+        .marker-label {
+            position: absolute;
+            left: 22px;
+            white-space: nowrap;
+            color: #fff;
+            font-size: 1rem;
+            font-weight: 700;
+            text-shadow: 1px 1px 4px #000, 0 0 10px #000;
+            font-family: var(--font-heading);
+            letter-spacing: 1px;
+            pointer-events: none;
+        }
+
+        /* Боковая панель (Досье) */
+        #dossier-panel {
+            position: absolute;
+            top: 30px;
+            right: -550px;
+            width: 450px;
+            height: calc(100vh - 60px);
+            background: var(--panel-bg);
+            border: 1px solid #333;
+            z-index: 1000;
+            transition: right 0.5s cubic-bezier(0.25, 0.8, 0.25, 1);
+            box-shadow: -15px 0 40px rgba(0,0,0,0.8);
+            overflow-y: auto;
+            background-image: linear-gradient(rgba(21, 21, 21, 0.92), rgba(21, 21, 21, 0.92)), url('https://www.transparenttextures.com/patterns/old-paper.png');
+        }
+        #dossier-panel.active { right: 30px; }
+        
+        #dossier-panel::-webkit-scrollbar { width: 8px; }
+        #dossier-panel::-webkit-scrollbar-track { background: #111; }
+        #dossier-panel::-webkit-scrollbar-thumb { background: #333; }
+        #dossier-panel::-webkit-scrollbar-thumb:hover { background: var(--accent-red); }
+
+        .close-btn {
+            position: absolute;
+            top: 15px; right: 15px;
+            background: rgba(0,0,0,0.6);
+            border: 1px solid #444;
+            color: #ccc;
+            width: 35px; height: 35px;
+            border-radius: 50%;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.3s;
+            z-index: 10;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .close-btn:hover { 
+            color: #fff; background: var(--accent-red); border-color: var(--accent-red); transform: rotate(90deg);
+        }
+
+        .dossier-header {
+            position: relative;
+            width: 100%; height: 250px;
+            overflow: hidden;
+        }
+        .dossier-image {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            filter: sepia(0.4) contrast(1.1) brightness(0.8);
+            transition: transform 0.5s;
+        }
+        #dossier-panel:hover .dossier-image { transform: scale(1.05); }
+        .dossier-header::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0; right: 0; height: 100px;
+            background: linear-gradient(to top, var(--panel-bg), transparent);
+        }
+        
+        .dossier-content { padding: 0 30px 30px 30px; position: relative; z-index: 2; }
+        .dossier-title {
+            font-family: var(--font-heading);
+            font-size: 2.5rem; color: #fff;
+            margin-bottom: 5px; line-height: 1;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+        .dossier-date {
+            font-family: var(--font-mono);
+            font-size: 0.9rem; color: var(--accent-red);
+            margin-bottom: 20px; letter-spacing: 1px;
+            display: inline-block; border: 1px solid var(--accent-red);
+            padding: 3px 8px; border-radius: 2px;
+        }
+        .dossier-text {
+            font-size: 1rem; line-height: 1.7;
+            color: #b0b0b0; margin-bottom: 25px; text-align: justify;
+        }
+        
+        .fact-box {
+            background: rgba(198, 40, 40, 0.08);
+            border-left: 3px solid var(--accent-red);
+            padding: 15px 20px; font-size: 0.9rem;
+            line-height: 1.5; margin-bottom: 25px;
+            position: relative;
+        }
+        .fact-box::before {
+            content: 'АРХИВНЫЙ ФАКТ';
+            font-family: var(--font-mono);
+            font-size: 0.7rem; color: var(--accent-red);
+            position: absolute; top: -8px; left: 15px;
+            background: var(--panel-bg); padding: 0 5px;
+            letter-spacing: 1px;
+        }
+
+        .dossier-outcome {
+            background: #1a1a1a; border: 1px solid #333;
+            padding: 20px; font-size: 0.95rem;
+            line-height: 1.5; position: relative;
+        }
+        .dossier-outcome strong {
+            display: block; font-family: var(--font-heading);
+            font-size: 1.2rem; color: #fff; margin-bottom: 8px;
+        }
+
+        /* Таймлайн внизу */
+        .timeline-container {
+            position: absolute;
+            bottom: 30px; left: 50%;
+            transform: translateX(-50%);
+            width: 90%; max-width: 1000px;
+            z-index: 1000;
+            display: flex; align-items: center; justify-content: space-between;
+            background: rgba(10, 10, 10, 0.85);
+            padding: 20px 40px; border-radius: 8px;
+            border: 1px solid #333;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .timeline-track {
+            position: absolute; left: 60px; right: 60px;
+            height: 2px; background: #333; z-index: -1;
+        }
+        .timeline-point {
+            width: 14px; height: 14px;
+            background: #222; border: 2px solid #555;
+            border-radius: 50%; position: relative;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .timeline-point:hover { border-color: #fff; transform: scale(1.2); }
+        .timeline-point.active {
+            background: var(--accent-red); border-color: var(--accent-glow);
+            box-shadow: 0 0 15px var(--accent-red); transform: scale(1.4);
+        }
+        .timeline-point span {
+            position: absolute; bottom: 25px; left: 50%;
+            transform: translateX(-50%);
+            font-family: var(--font-mono); font-size: 0.75rem;
+            color: #777; white-space: nowrap;
+            text-align: center; line-height: 1.2;
+            transition: color 0.3s;
+        }
+        .timeline-point.active span { color: #fff; text-shadow: 0 0 5px var(--accent-red); }
+
+        @media (max-width: 768px) {
+            .main-title { top: 20px; left: 20px; }
+            .main-title h1 { font-size: 2rem; }
+            .main-title p { font-size: 1rem; }
+            
+            #dossier-panel {
+                width: 100%; height: 60vh;
+                top: auto; bottom: -100%; right: 0;
+                border-radius: 15px 15px 0 0;
+            }
+            #dossier-panel.active { bottom: 0; right: 0; }
+            .dossier-header { height: 180px; }
+            
+            .timeline-container { width: 95%; padding: 15px; bottom: 15px; }
+            .timeline-point span { display: none; }
+            .timeline-point.active span { display: block; bottom: 20px; font-size: 0.7rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="map-overlay"></div>
+    <div class="map-texture"></div>
+    
+    <div class="main-title">
+        <h1>РЕВОЛЮЦИОННАЯ<br><span>ВОЛНА</span> 1848</h1>
+        <p>Весна народов, которая изменила Европу</p>
+    </div>
+
+    <!-- Контейнер с картой -->
+    <div id="map-container">
+        <!-- Твоя картинка -->
+        <img id="map-image" src="https://i.postimg.cc/XJHYzmyK/Mracnaa-karta-Evropy-s-alymi-potokami.png" alt="Карта Европы 1848">
+        
+        <!-- Маркеры будут добавлены сюда через JS -->
+    </div>
+
+    <!-- Панель досье -->
+    <div id="dossier-panel">
+        <button class="close-btn" onclick="closeDossier()">✕</button>
+        <div class="dossier-header">
+            <img id="dossier-img" class="dossier-image" src="" alt="Историческое событие" onerror="this.src='https://upload.wikimedia.org/wikipedia/commons/thumb/a/ac/No_image_available.svg/800px-No_image_available.svg.png'">
+        </div>
+        <div class="dossier-content">
+            <h2 id="dossier-title" class="dossier-title">Город</h2>
+            <div id="dossier-date" class="dossier-date">Дата</div>
+            <div id="dossier-text" class="dossier-text">Описание...</div>
+            
+            <div class="fact-box">
+                <span id="dossier-fact">Интересный факт...</span>
+            </div>
+
+            <div class="dossier-outcome">
+                <strong>Итоги и последствия:</strong>
+                <span id="dossier-outcome">...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Таймлайн -->
+    <div class="timeline-container" id="timeline">
+        <div class="timeline-track"></div>
+    </div>
+
+    <script>
+        // Координаты теперь в ПРОЦЕНТАХ от размеров картинки (top, left)
+        const eventsData = {
+            paris: {
+                title: "ПАРИЖ",
+                date: "Февраль — Июнь 1848",
+                text: "Во Франции вспыхнула революция. 22 февраля 1848 года в Париже начались массовые демонстрации под лозунгом «Да здравствует республика!». Король Луи-Филипп отрекся от престола и бежал в Англию, а на площади Отель-де-Виль была провозглашена Вторая республика.",
+                fact: "Февральская революция породила знаменитый лозунг «Хлеба и зрелищ!», а также привела к созданию национальных мастерских для борьбы с безработицей. Однако их закрытие в июне спровоцировало новые кровопролитные бои.",
+                outcome: "Установление Второй республики. Луи Наполеон Бонапарт избран президентом (впоследствии — императором Наполеоном III).",
+                top: 53, left: 32, // Примерные координаты на твоей картинке
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8c/Lar9-1.jpg/1024px-Lar9-1.jpg"
+            },
+            vienna: {
+                title: "ВЕНА",
+                date: "Март 1848",
+                text: "13 марта в Вене начались беспорядки, переросшие в восстание против абсолютной власти Габсбургов. Студенты и рабочие строили баррикады в центре города. Император Фердинанд I был вынужден пообещать конституцию.",
+                fact: "Главным требованием восставших была отставка князя Меттерниха, который управлял империей почти 40 лет. Когда он бежал из Вены переодетым в женщину, это стало символом краха старой Европы.",
+                outcome: "Отставка и бегство Меттерниха. Введение конституции, которая позже была отменена.",
+                top: 61, left: 56,
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d1/Wien_1848.jpg/1024px-Wien_1848.jpg"
+            },
+            berlin: {
+                title: "БЕРЛИН",
+                date: "Март 1848",
+                text: "18 марта 1848 года в Берлине произошли ожесточенные уличные бои. Восставшие горожане требовали объединения Германии и политических свобод. Король Фридрих Вильгельм IV был вынужден поклониться жертвам восстания.",
+                fact: "Во время боев на баррикадах погибло около 300 человек. Король, испугавшись народного гнева, надел черно-красно-золотую повязку (цвета будущей Германии) и объехал город верхом, заявляя о своей преданности «немецкому делу».",
+                outcome: "Созыв прусского Национального собрания. Создание Франкфуртского парламента (в мае 1848 г.).",
+                top: 42, left: 53,
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Barrikadenkampf_in_Berlin_1848.jpg/1024px-Barrikadenkampf_in_Berlin_1848.jpg"
+            },
+            milan: {
+                title: "МИЛАН",
+                date: "Март 1848",
+                text: "Знаменитые «Пять дней Милана» (18-22 марта). Жители города подняли восстание против австрийского гарнизона. Это была настоящая народная война: на баррикады вышли все — от аристократов до крестьян.",
+                fact: "Восставшим не хватало оружия, поэтому они использовали всё, что попадалось под руку. Говорят, что для строительства баррикад горожане сбрасывали с крыш мебель и даже рояли. Австрийцы были вынуждены отступить.",
+                outcome: "Временное изгнание австрийских войск под командованием фельдмаршала Радецкого. Милан стал центром итальянского освободительного движения.",
+                top: 62, left: 47,
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Cinque_giornate_di_Milano.jpg/1024px-Cinque_giornate_di_Milano.jpg"
+            },
+            prague: {
+                title: "ПРАГА",
+                date: "Июнь 1848",
+                text: "В июне в Праге проходил Славянский съезд, на котором обсуждалась автономия славянских народов Австрийской империи. Съезд перерос в восстание, которое было жестоко подавлено генералом Виндишгрецем.",
+                fact: "Восстание началось после того, как австрийские войска открыли огонь по мирной демонстрации. Жена генерала Виндишгреца, наблюдая за бомбардировкой города, якобы сказала: «Прага должна выглядеть красиво, прежде чем она превратится в руины».",
+                outcome: "Подавление восстания. Роспуск Славянского съезда. Усиление реакции в империи.",
+                top: 52, left: 53,
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1a/Prague_1848.jpg/1024px-Prague_1848.jpg"
+            },
+            budapest: {
+                title: "БУДАПЕШТ",
+                date: "Март 1848",
+                text: "15 марта венгерская интеллигенция и студенты провозгласили «Двенадцать пунктов» — требования национальной независимости, свободы печати и создания венгерского парламента. Восстание возглавил поэт Шандор Петёфи.",
+                fact: "Восставшие захватили типографию и напечатали «Национальную песню» Петёфи без разрешения цензуры. Эта песня стала неофициальным гимном венгерской революции. Восстание в Будапеште изначально было почти бескровным.",
+                outcome: "Создание первого венгерского правительства (Баттяни). Позже революция переросла в войну за независимость, подавленную Россией.",
+                top: 66, left: 57,
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/National_Song_1848.jpg/1024px-National_Song_1848.jpg"
+            },
+            venice: {
+                title: "ВЕНЕЦИЯ",
+                date: "Март — Август 1848",
+                text: "17 марта в Венеции вспыхнуло восстание, и австрийские войска были изгнаны. Даниэле Манин провозгласил Республику Сан-Марко, пытаясь возродить былую славу Венецианской республики.",
+                fact: "Республика Сан-Марко просуществовала 17 месяцев, несмотря на блокаду, голод и эпидемию холеры. Защитники города удерживали форт Маргера, а сам Манин стал символом итальянского сопротивления.",
+                outcome: "Восстановление независимости на короткий срок. В августе 1849 года город сдался австрийцам из-за голода и эпидемии.",
+                top: 63, left: 49,
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/f/ff/Venezia_1848.jpg/1024px-Venezia_1848.jpg"
+            },
+            frankfurt: {
+                title: "ФРАНКФУРТ",
+                date: "Май 1848 — Май 1849",
+                text: "18 мая 1848 года во Франкфурте-на-Майне открылось Франкфуртское национальное собрание (парламент). Это был первый общегерманский парламент, избранный на демократической основе.",
+                fact: "Парламент получил прозвище «Профессорский парламент», так как большинство депутатов были юристами, историками и профессорами. Они приняли имперскую конституцию, но не смогли добиться её исполнения от монархов.",
+                outcome: "Принятие конституции Германской империи, которая так и не вступила в силу. Парламент был разогнан прусскими войсками.",
+                top: 47, left: 37,
+                img: "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Frankfurt_Parliament_1848.jpg/1024px-Frankfurt_Parliament_1848.jpg"
+            }
+        };
+
+        const timelineOrder = ['paris', 'vienna', 'budapest', 'berlin', 'milan', 'venice', 'frankfurt', 'prague'];
+        const mapContainer = document.getElementById('map-container');
+        const mapImage = document.getElementById('map-image');
+
+        // Генерация маркеров на основе процентов
+        for (const [key, data] of Object.entries(eventsData)) {
+            const markerEl = document.createElement('div');
+            markerEl.className = 'city-marker';
+            markerEl.style.top = `${data.top}%`;
+            markerEl.style.left = `${data.left}%`;
+            markerEl.innerHTML = `
+                <div class="marker-dot"></div>
+                <div class="marker-label">${data.title}</div>
+            `;
+            markerEl.onclick = () => showDossier(key);
+            mapContainer.appendChild(markerEl);
+        }
+
+        // Генерация таймлайна
+        const timelineContainer = document.getElementById('timeline');
+        timelineOrder.forEach((key) => {
+            const data = eventsData[key];
+            const point = document.createElement('div');
+            point.className = 'timeline-point';
+            point.id = `tl-${key}`;
+            const month = data.date.split('—')[0].trim().split(' ')[0]; 
+            point.innerHTML = `<span>${month}<br>${data.title.substring(0, 4)}.</span>`;
+            point.onclick = () => showDossier(key);
+            timelineContainer.appendChild(point);
+        });
+
+        function showDossier(cityKey) {
+            const data = eventsData[cityKey];
+            const panel = document.getElementById('dossier-panel');
+            
+            // Заполнение данными
+            document.getElementById('dossier-title').innerText = data.title;
+            document.getElementById('dossier-date').innerText = data.date;
+            document.getElementById('dossier-text').innerText = data.text;
+            document.getElementById('dossier-fact').innerText = data.fact;
+            document.getElementById('dossier-outcome').innerText = data.outcome;
+            document.getElementById('dossier-img').src = data.img;
+
+            panel.classList.add('active');
+
+            // Магия зума: сдвигаем origin в точку города и увеличиваем масштаб
+            mapImage.style.transformOrigin = `${data.left}% ${data.top}%`;
+            mapImage.style.transform = `translate(-${data.left}%, -${data.top}%) scale(2.5)`;
+            
+            // Обновляем активную точку
+            document.querySelectorAll('.timeline-point').forEach(el => el.classList.remove('active'));
+            document.getElementById(`tl-${cityKey}`).classList.add('active');
+        }
+
+        function closeDossier() {
+            document.getElementById('dossier-panel').classList.remove('active');
+            document.querySelectorAll('.timeline-point').forEach(el => el.classList.remove('active'));
+            
+            // Возвращаем карту в исходное состояние
+            mapImage.style.transformOrigin = 'center center';
+            mapImage.style.transform = 'translate(-50%, -50%) scale(1)';
+        }
+    </script>
+</body>
+</html>
